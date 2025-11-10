@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import fs from "fs";
 import { transporter } from "./nodemailer.js";
 import { auth } from "./firebase.js";
 import { generateCode, verifyCode } from "./codes.js";
@@ -25,14 +26,15 @@ app.post("/forgot-password", async (req, res) => {
       subject: "Código de redefinição de senha - QHosp",
       html: `
         <h2>Olá!</h2>
-        <p>Seu código de redefinição de senha é:</p>
+        <p>Estamos enviando o código solicitado para a redefinição de senha da sua conta.</p>
+        <p>Seu código é:</p>
         <h1 style="color:#2c7be5">${code}</h1>
         <p>Esse código expira em 10 minutos.</p>
+        <p>Caso não tenha sido você a fazer essa ação, recomendamos investigar a segurança da sua conta.</p>
       `,
     });
 
-    // Em ambiente de desenvolvimento, retorna o código para facilitar testes
-    const response = {  menssage: "Código enviado com sucesso!" };
+    const response = { message: "Código enviado com sucesso!" };
     if (process.env.NODE_ENV === "development") response.code = code;
 
     res.json(response);
@@ -42,7 +44,7 @@ app.post("/forgot-password", async (req, res) => {
   }
 });
 
-// Redefine a senha (segunda tela) — verifica o código e altera a senha
+// Redefine a senha
 app.post("/reset-password", async (req, res) => {
   const { email, code, newPassword } = req.body;
   if (!email || !code || !newPassword) {
@@ -79,15 +81,28 @@ app.post("/contact", async (req, res) => {
 
   try {
     await transporter.sendMail({
-      from: `"Contato QHosp" <${process.env.GMAIL_USER}>`, // remetente: sua conta do sistema
-      to: process.env.GMAIL_USER, // destinatário: você mesmo
+      from: `"Contato QHosp" <${process.env.GMAIL_USER}>`,
+      to: process.env.GMAIL_USER,
       subject: `Novo contato: ${assunto}`,
       html: `
-        <h2>Novo contato recebido</h2>
-        <p><strong>Email do usuário:</strong> ${email}</p>
-        <p><strong>Assunto:</strong> ${assunto}</p>
-        <p><strong>Mensagem:</strong></p>
-        <p>${mensagem}</p>
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
+          <div style="background-color: #2c7be5; padding: 16px; text-align: center;">
+            <h1 style="color: white; font-size: 20px; margin: 0;">Novo contato recebido</h1>
+          </div>
+
+          <div style="padding: 24px;">
+            <p style="font-size: 16px; margin: 8px 0;"><strong>Email do usuário:</strong> ${email}</p>
+            <p style="font-size: 16px; margin: 8px 0;"><strong>Assunto:</strong> ${assunto}</p>
+            <p style="font-size: 16px; margin: 8px 0;"><strong>Mensagem:</strong></p>
+            <div style="background-color: #f8f9fa; padding: 12px; border-radius: 6px; font-size: 15px;">
+              ${mensagem}
+            </div>
+          </div>
+
+          <div style="background-color: #f1f1f1; text-align: center; padding: 12px; font-size: 13px; color: #666;">
+            © ${new Date().getFullYear()} QHosp - Gestão e Suporte Hospitalar
+          </div>
+        </div>
       `,
     });
 
@@ -98,6 +113,30 @@ app.post("/contact", async (req, res) => {
   }
 });
 
+// Retorna dados da API de estabelecimentos (com paginação)
+app.get("/api/estabelecimentos", (req, res) => {
+  try {
+    const data = JSON.parse(fs.readFileSync("./cnes_estabelecimentos35.json", "utf-8"));
+
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 50;
+
+    const startIndex = (page - 1) * limit;
+    const endIndex = startIndex + limit;
+
+    const results = data.slice(startIndex, endIndex);
+
+    res.json({
+      total: data.length,
+      page,
+      totalPages: Math.ceil(data.length / limit),
+      results,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ erro: "Erro ao ler o arquivo JSON" });
+  }
+});
 
 // Inicia servidor
 app.listen(process.env.PORT, () => {

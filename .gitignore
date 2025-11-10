@@ -19,3 +19,6 @@ serviceAccountKey.json
 # Build outputs
 dist/
 build/
+
+#API
+cnes_estabelecimentos35.json
