@@ -2,11 +2,16 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import { transporter } from "./nodemailer.js";
 import { auth } from "./firebase.js";
 import { generateCode, verifyCode } from "./codes.js";
 
 dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
 app.use(cors());
@@ -26,11 +31,9 @@ app.post("/forgot-password", async (req, res) => {
       subject: "Código de redefinição de senha - QHosp",
       html: `
         <h2>Olá!</h2>
-        <p>Estamos enviando o código solicitado para a redefinição de senha da sua conta.</p>
         <p>Seu código é:</p>
         <h1 style="color:#2c7be5">${code}</h1>
         <p>Esse código expira em 10 minutos.</p>
-        <p>Caso não tenha sido você a fazer essa ação, recomendamos investigar a segurança da sua conta.</p>
       `,
     });
 
@@ -47,17 +50,13 @@ app.post("/forgot-password", async (req, res) => {
 // Redefine a senha
 app.post("/reset-password", async (req, res) => {
   const { email, code, newPassword } = req.body;
-  if (!email || !code || !newPassword) {
+  if (!email || !code || !newPassword)
     return res.status(400).json({ error: "Dados incompletos" });
-  }
 
   try {
-    console.log("[reset-password]", { email, code });
-
     const isValid = verifyCode(email, code);
-    if (!isValid) {
+    if (!isValid)
       return res.status(400).json({ error: "Código inválido ou expirado" });
-    }
 
     const user = await auth.getUserByEmail(email).catch(() => null);
     if (!user) return res.status(404).json({ error: "Usuário não encontrado" });
@@ -71,13 +70,12 @@ app.post("/reset-password", async (req, res) => {
   }
 });
 
-// Envia mensagem de contato
+// Contato
 app.post("/contact", async (req, res) => {
   const { email, assunto, mensagem } = req.body;
 
-  if (!email || !assunto || !mensagem) {
+  if (!email || !assunto || !mensagem)
     return res.status(400).json({ error: "Todos os campos são obrigatórios." });
-  }
 
   try {
     await transporter.sendMail({
@@ -85,24 +83,9 @@ app.post("/contact", async (req, res) => {
       to: process.env.GMAIL_USER,
       subject: `Novo contato: ${assunto}`,
       html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
-          <div style="background-color: #2c7be5; padding: 16px; text-align: center;">
-            <h1 style="color: white; font-size: 20px; margin: 0;">Novo contato recebido</h1>
-          </div>
-
-          <div style="padding: 24px;">
-            <p style="font-size: 16px; margin: 8px 0;"><strong>Email do usuário:</strong> ${email}</p>
-            <p style="font-size: 16px; margin: 8px 0;"><strong>Assunto:</strong> ${assunto}</p>
-            <p style="font-size: 16px; margin: 8px 0;"><strong>Mensagem:</strong></p>
-            <div style="background-color: #f8f9fa; padding: 12px; border-radius: 6px; font-size: 15px;">
-              ${mensagem}
-            </div>
-          </div>
-
-          <div style="background-color: #f1f1f1; text-align: center; padding: 12px; font-size: 13px; color: #666;">
-            © ${new Date().getFullYear()} QHosp - Gestão e Suporte Hospitalar
-          </div>
-        </div>
+        <p><strong>Email:</strong> ${email}</p>
+        <p><strong>Assunto:</strong> ${assunto}</p>
+        <p><strong>Mensagem:</strong> ${mensagem}</p>
       `,
     });
 
@@ -113,10 +96,11 @@ app.post("/contact", async (req, res) => {
   }
 });
 
-// Retorna dados da API de estabelecimentos (com paginação)
+// Dados CNES
 app.get("/api/estabelecimentos", (req, res) => {
   try {
-    const data = JSON.parse(fs.readFileSync("./cnes_estabelecimentos35.json", "utf-8"));
+    const filePath = path.join(__dirname, "cnes_estabelecimentos35.json");
+    const data = JSON.parse(fs.readFileSync(filePath, "utf-8"));
 
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 50;
@@ -139,6 +123,7 @@ app.get("/api/estabelecimentos", (req, res) => {
 });
 
 // Inicia servidor
-app.listen(process.env.PORT, () => {
-  console.log(`Servidor rodando em http://localhost:${process.env.PORT}`);
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`Servidor rodando na porta ${PORT}`);
 });
